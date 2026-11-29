@@ -232,3 +232,6 @@ calib/
 flow_cache/
 *_homographies.npz
 results/*/homographies.npz
+
+# macOS
+.DS_Store

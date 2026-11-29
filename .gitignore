@@ -221,3 +221,14 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- CS 566 project ---
+# SoccerNet-GSR data (download it yourself, see README)
+data/
+# PnLCalib code and weights (cloned/downloaded separately, GPL-3.0)
+third_party/
+# caches that the scripts regenerate
+calib/
+flow_cache/
+*_homographies.npz
+results/*/homographies.npz

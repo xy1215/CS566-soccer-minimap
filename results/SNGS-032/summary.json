@@ -1,0 +1,21 @@
+{
+  "seq": "SNGS-032",
+  "init_frame": 1,
+  "n_frames": 750,
+  "motion_failures": 0,
+  "err_mean": 5.962147050949013,
+  "err_end": 14.999580564335103,
+  "err_label_mean": 0.16147867485626244,
+  "err_at_25": 0.3786048216185803,
+  "err_at_125": 2.32041235603953,
+  "err_at_250": 6.101217263914306,
+  "err_at_500": 6.062188290338419,
+  "frames_to_1m": 48,
+  "frames_to_2m": 119,
+  "frames_to_5m": 205,
+  "jitter_flow": 0.1550075425407869,
+  "jitter_label": 0.12359414002472002,
+  "line_px_flow": 56.408665716343286,
+  "line_px_label": 10.434379167733722,
+  "min_inliers": 609
+}

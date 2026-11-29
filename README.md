@@ -3,6 +3,8 @@
 Temporally stable camera calibration for broadcast soccer minimaps.
 CS 566 (Introduction to Computer Vision), Fall 2026 — Sumedh Kulkarni, Yang Li, Charlie Shireman.
 
+**Project webpage:** https://xy1215.github.io/CS566-soccer-minimap/
+
 To put players from a TV broadcast onto a top-down map, you need the homography between the image and the
 pitch in every frame. Most systems estimate it from scratch in each frame. We carry it forward from the
 previous frame with optical flow and only correct it with the per-frame estimate when that estimate looks

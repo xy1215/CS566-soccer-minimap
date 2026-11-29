@@ -44,6 +44,14 @@ def projection_from_cam_params(params):
     return K @ (np.array(cam["rotation_matrix"]) @ It)
 
 
+def best_device():
+    if torch.cuda.is_available():
+        return "cuda:0"
+    if torch.backends.mps.is_available():  # Apple silicon
+        return "mps"
+    return "cpu"
+
+
 def load_models(weights_dir, device):
     models = []
     for cfg_name, weights, builder in (("hrnetv2_w48.yaml", "SV_kp", get_cls_net),
@@ -68,7 +76,7 @@ def main():
     parser.add_argument("--max-frames", type=int, default=None)
     args = parser.parse_args()
 
-    device = "cuda:0" if torch.cuda.is_available() else "cpu"
+    device = best_device()
     torch.backends.cudnn.benchmark = True
     model, model_l = load_models(args.weights_dir, device)
     resize = T.Resize(NET_SIZE)

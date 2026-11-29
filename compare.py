@@ -189,6 +189,8 @@ def main():
     parser.add_argument("--ma-window", type=int, default=5)
     parser.add_argument("--sg-window", type=int, default=31)
     parser.add_argument("--sg-order", type=int, default=2)
+    parser.add_argument("--calib-every", type=int, default=1,
+                        help="only use the calibrator on every N-th frame, for every version (speed budget)")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
 
@@ -198,6 +200,9 @@ def main():
         paths, people, lines = fd.load_labels(seq_dir)
         calib = np.load(args.calib / f"{clip}.npz")
         H_pf = calib["H"]
+        if args.calib_every > 1:
+            H_pf = H_pf.copy()
+            H_pf[np.arange(len(H_pf)) % args.calib_every != 0] = np.nan
         confident = (~np.isnan(H_pf).any(axis=(1, 2)) & (calib["rep_err"] <= args.max_rep_err)
                      & (calib["n_kp"] >= args.min_kp))
         F, n_inliers = flow_motions(seq_dir, paths, people, args.flow_cache / f"{clip}.npz")
@@ -210,22 +215,26 @@ def main():
         np.savez(args.out / f"{clip}_homographies.npz", t0=t0, **versions)
 
         per_frame_rows = {}
+        n_lines = np.array([n_visible_lines(lines[t]) for t in frames])
+        pf_valid = ~np.isnan(H_pf).any(axis=(1, 2))
         for v in VERSIONS:
-            m = evaluate(versions[v], people, lines, frames)
-            per_frame_rows[v] = m
-            summary.append(dict(
+            m = per_frame_rows[v] = evaluate(versions[v], people, lines, frames)
+            scored = ~np.isnan(m[:, 1])
+            row = dict(
                 clip=clip, version=v, t0=t0 + 1,
                 player_err=float(np.nanmean(m[:, 1])), player_err_median=float(np.nanmedian(m[:, 1])),
                 line_px=float(np.nanmean(m[:, 2])),
-                jitter=float(np.nanmean(m[:, 3])), coverage=float(np.mean(~np.isnan(m[:, 1]))),
-            ))
-        n_lines = np.array([n_visible_lines(lines[t]) for t in frames])
-        for v in VERSIONS:
-            m = per_frame_rows[v]
+                jitter=float(np.nanmean(m[:, 3])), coverage=float(np.mean(scored)),
+                # share of scored frames whose mean player error is under 2 m
+                frac_under_2m=float(np.mean(m[scored, 1] < 2.0)) if scored.any() else None,
+                calib_success=float(pf_valid.mean()), calib_confident=float(confident.mean()),
+            )
+            # few visible straight field lines (<= 3) versus more, from the line annotations
             for label, sel in (("few_lines", n_lines <= 3), ("many_lines", n_lines > 3)):
-                summary[-len(VERSIONS) + VERSIONS.index(v)][f"line_px_{label}"] = (
-                    float(np.nanmean(m[sel, 2])) if sel.any() else None)
-        pf_valid = ~np.isnan(H_pf).any(axis=(1, 2))
+                row[f"frames_{label}"] = int(sel.sum())
+                row[f"player_err_{label}"] = float(np.nanmean(m[sel, 1])) if sel.any() else None
+                row[f"line_px_{label}"] = float(np.nanmean(m[sel, 2])) if sel.any() else None
+            summary.append(row)
         print(f"{clip}: start frame {t0 + 1}, calibrator success {pf_valid.mean():.0%}, "
               f"confident {confident.mean():.0%}, {events}")
 

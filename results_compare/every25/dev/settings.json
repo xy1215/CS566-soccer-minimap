@@ -1,0 +1,23 @@
+{
+  "clips": [
+    "SNGS-032",
+    "SNGS-033",
+    "SNGS-052",
+    "SNGS-078",
+    "SNGS-091"
+  ],
+  "data": "data\\SoccerNetGS\\valid",
+  "calib": "calib",
+  "flow_cache": "flow_cache",
+  "out": "results_compare\\every25\\dev",
+  "max_rep_err": 5.0,
+  "min_kp": 8,
+  "gate_px": 15.0,
+  "alpha": 0.2,
+  "reset_after": 5,
+  "min_inliers": 100,
+  "ma_window": 5,
+  "sg_window": 31,
+  "sg_order": 2,
+  "calib_every": 25
+}

@@ -1,0 +1,12 @@
+{
+  "machine": "Windows-11-10.0.26300-SP0 | Intel64 Family 6 Model 183 Stepping 1, GenuineIntel | device cuda:0 (NVIDIA GeForce RTX 4070 SUPER)",
+  "clip": "SNGS-095",
+  "frames": 196,
+  "ms_per_frame": {
+    "read": 12.413685205297506,
+    "flow": 41.85353520288303,
+    "networks": 113.74748367442018,
+    "calib_fit": 57.6938505112835,
+    "correction": 0.20218724313629222
+  }
+}

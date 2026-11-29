@@ -235,3 +235,6 @@ results/*/homographies.npz
 logs/
 tracks/
 results_compare/every*/**/*.png
+
+# macOS
+.DS_Store

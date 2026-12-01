@@ -107,7 +107,7 @@
 </figure>
 
 <div class="tldr">
-  <p><strong>In short:</strong> to draw a top-down minimap from TV footage, you need to know how each frame lines up with the field. A per-frame calibrator is usually accurate but sometimes fails badly for a few frames. We carry the calibration forward from the previous frame with optical flow and only accept the per-frame estimate when it looks reliable. On four held-out clips this cut mean player error from 12.93 m to 0.51 m and jitter from 23.8 to 0.12 m/frame. Most of that gap comes from rare calibrator failures; on typical frames the two are close (median 0.50 m vs 0.45 m).</p>
+  <p><strong>In short:</strong> to draw a top-down minimap from TV footage, you need to know how each frame lines up with the field. A per-frame calibrator is usually accurate but sometimes fails badly. We carry the calibration forward from the previous frame with optical flow and only accept the per-frame estimate when it looks reliable. On the 47 labelled clips of the SoccerNet-GSR test split, run once with frozen parameters, this lowered the median player error from 0.64 m to 0.59 m, raised the share of frames under 2 m from 88% to 92%, lowered line error from 15.3 to 12.5 px, and cut jitter from 82 m/frame to 0.12 m/frame (ours was steadier in all 47 clips). The per-frame mean (63 m) is dominated by a few frames where the homography blows up, so the median, the share of frames under 2 m and the line error are the fairer comparison.</p>
 </div>
 
 <h2>Motivation</h2>
@@ -115,7 +115,7 @@
 <p>This is harder than it sounds. Only part of the field is visible, players block the lines, and the camera keeps panning and zooming. Most systems estimate the homography from scratch in every frame, even though consecutive frames look almost the same. When the estimate changes slightly from frame to frame, players on the minimap shake while standing still; when it fails, they jump across the field. We wanted to test whether using the previous frame helps.</p>
 
 <h2>Background</h2>
-<p>The SoccerNet Game State Reconstruction (GSR) challenge [1] defines this task and provides about 200 annotated 30-second clips with player boxes and their positions on the field. Per-frame calibrators such as TVCalib [2] and NBJW/PnLCalib [3] find field markings in a single image and solve for the camera. Some work already uses time: BHITK [4] tracks the homography with Kalman filters, BroadTrack [5] tracks the camera with optical flow, field markings and a tripod camera model (16 fps on two RTX 4090 GPUs), and the winning 2024 GSR entry [6] smooths camera parameters offline with a Savitzky&ndash;Golay filter. So using time is not a new idea. Our question was how much of the benefit a much simpler method gets: one that only looks at past frames and works directly with 2D homographies.</p>
+<p>The SoccerNet Game State Reconstruction (GSR) challenge [1] defines this task and provides annotated 30-second clips with player boxes and their positions on the field. Per-frame calibrators such as TVCalib [2] and NBJW/PnLCalib [3] find field markings in a single image and solve for the camera. Some work already uses time: BHITK [4] tracks the homography with Kalman filters, BroadTrack [5] tracks the camera with optical flow, field markings and a tripod camera model (16 fps on two RTX 4090 GPUs), and the winning 2024 GSR entry [6] smooths camera parameters offline with a Savitzky&ndash;Golay filter. So using time is not a new idea. Our question was how much of the benefit a much simpler method gets: one that only looks at past frames and works directly with 2D homographies.</p>
 
 <h2>Approach</h2>
 <p>We start from a per-frame calibrator, <strong>PnLCalib</strong> [3], and take the ground plane of its camera as the image-to-pitch homography. On top of it, each new frame goes through three steps:</p>
@@ -148,50 +148,127 @@
   <li><strong>Correction:</strong> if the confident estimate is within 15 px of the prediction (median over an image grid), it is blended in with weight 0.2.</li>
   <li><strong>Reset:</strong> after 5 frames in a row of confident estimates that disagree with the prediction but agree with each other. Requiring them to agree with each other stops a short burst of wrong but confident estimates from pulling the track away.</li>
   <li><strong>Pitch model:</strong> 105 &times; 68 m.</li>
-  <li><strong>Hardware:</strong> PnLCalib ran at 3.6&ndash;5.5 fps end to end on an RTX 4070 SUPER desktop. The optical-flow step runs at about 25 fps at 1080p on a CPU.</li>
 </ul>
 
 <h2>Experiments</h2>
-<p><strong>Data.</strong> 30-second clips from the SoccerNet-GSR validation split. We designed the correction and reset rules on five development clips (SNGS-032, -033, -052, -078, -091), then froze every parameter and ran clips we had not looked at before (held-out: SNGS-046, -079, -085, -095). The held-out clips are the fair comparison.</p>
+<p><strong>Three sets of clips, used in this order.</strong> (1) <em>Development:</em> 5 validation clips (SNGS-032, -033, -052, -078, -091), on which we designed the correction and reset rules. (2) <em>Held-out:</em> 5 more validation clips, run once with every parameter frozen. (3) <em>Test:</em> the 49 labelled clips of the GSR test split, run once with the same frozen parameters.</p>
+<p><strong>Exclusion rule.</strong> A clip is left out of the averages if fewer than 90% of its frames have labelled players. We wrote this rule after finding the problem in SNGS-035 (held-out), and before running the test split. It removes SNGS-035 (50%), SNGS-125 (64%) and SNGS-194 (89%), which leaves 4 held-out and 47 test clips. Their numbers are still in the per-clip <code>summary.csv</code> files.</p>
 <p><strong>Metrics</strong>, computed over the whole clip against the GSR labels:</p>
 <ul>
-  <li><strong>Player error (m):</strong> distance between each ground-truth box&rsquo;s bottom-center, projected with the homography, and its annotated position on the field. We use ground-truth boxes so detection mistakes don&rsquo;t affect the comparison.</li>
+  <li><strong>Player error (m):</strong> distance between each ground-truth box&rsquo;s bottom-center, projected with the homography, and its annotated position on the field, averaged over the people in a frame. We report the median and mean over frames, and the share of frames under 2 m. We use ground-truth boxes here so detection mistakes don&rsquo;t affect the comparison.</li>
   <li><strong>Line error (px):</strong> distance from the annotated field-line points to the projected pitch model (straight lines only).</li>
   <li><strong>Jitter (m/frame):</strong> how much each player&rsquo;s position error changes from one frame to the next, i.e. how much the minimap shakes.</li>
 </ul>
 
 <h2>Results</h2>
-<h3>Held-out clips (4 clips)</h3>
+<h3>Test split (47 clips)</h3>
 <div class="table-wrap">
 <table>
-  <thead><tr><th>Version</th><th>Player error, mean (m)</th><th>Player error, median (m)</th><th>Line error (px)</th><th>Jitter (m/frame)</th></tr></thead>
+  <thead><tr><th>Version</th><th>Player error, median (m)</th><th>Frames under 2 m</th><th>Line error (px)</th><th>Player error, mean (m)</th><th>Jitter (m/frame)</th></tr></thead>
   <tbody>
-    <tr><td>per-frame</td><td>12.93</td><td>0.50</td><td>5.8</td><td>23.766</td></tr>
-    <tr><td>moving average</td><td>4.65</td><td>0.62</td><td>8.3</td><td>5.014</td></tr>
-    <tr><td>S-G smooth (offline)</td><td>1.80</td><td>0.48</td><td>7.8</td><td>0.996</td></tr>
-    <tr><td>flow only</td><td>4.73</td><td>3.09</td><td>40.8</td><td>0.133</td></tr>
-    <tr class="ours"><td>ours</td><td>0.51</td><td>0.45</td><td>3.5</td><td>0.117</td></tr>
+    <tr><td>per-frame</td><td>0.64</td><td>88%</td><td>15.3</td><td>63.10</td><td>81.988</td></tr>
+    <tr><td>moving average</td><td>0.76</td><td>86%</td><td>18.1</td><td>163.95</td><td>129.358</td></tr>
+    <tr><td>S-G smooth (offline)</td><td>0.68</td><td>85%</td><td>18.0</td><td>392.35</td><td>363.070</td></tr>
+    <tr><td>flow only</td><td>21.58</td><td>46%</td><td>89.7</td><td>139.44</td><td>155.040</td></tr>
+    <tr class="ours"><td>ours</td><td>0.59</td><td>92%</td><td>12.5</td><td>1.18</td><td>0.122</td></tr>
   </tbody>
 </table>
 </div>
 <figure>
-  <img src="assets/bars_heldout.png" alt="Bar charts of mean player error, line error and jitter for the five versions on the held-out clips.">
-  <figcaption>Mean over the four held-out clips (lower is better).</figcaption>
+  <img src="assets/bars_test.png" alt="Bar charts over 47 test clips: median player error, line error and share of frames under 2 m for the five versions; ours has the lowest median and line error and the highest share under 2 m.">
+  <figcaption>Average over the 47 test clips.</figcaption>
 </figure>
+<p>The mean and jitter of every version except ours are dominated by a few frames where the homography blows up (players projected kilometers away), so the median, the share of frames under 2 m and the line error are the fairer comparison. Clip by clip, ours beats per-frame on jitter in 47 of 47 clips, on line error in 40, on the share of frames under 2 m in 35 and on median player error in 34. The one clip where ours is clearly worse is SNGS-144 (median more than 0.2 m worse, line error 139 px versus 71 px). In four clips (SNGS-127, -133, -144, -190) both per-frame and ours have line errors above 20 px; we have not checked whether the calibrator or the labels are at fault there, and we kept them in. The calibrator produced an estimate for 93.7% of test frames and a confident one for 75.6%, lower than on the validation clips (99%+ and 91&ndash;94%), which is also why flow only drifts further here.</p>
 
-<h3>Development clips (5 clips)</h3>
+<h3>Validation clips</h3>
 <div class="table-wrap">
 <table>
-  <thead><tr><th>Version</th><th>Player error, mean (m)</th><th>Player error, median (m)</th><th>Line error (px)</th><th>Jitter (m/frame)</th></tr></thead>
+  <thead><tr><th>Version</th><th>Dev: median (m)</th><th>Dev: mean (m)</th><th>Dev: line (px)</th><th>Held-out: median (m)</th><th>Held-out: mean (m)</th><th>Held-out: line (px)</th></tr></thead>
   <tbody>
-    <tr><td>per-frame</td><td>2.64</td><td>0.67</td><td>9.3</td><td>3.605</td></tr>
-    <tr><td>moving average</td><td>1.84</td><td>0.82</td><td>11.6</td><td>0.609</td></tr>
-    <tr><td>S-G smooth (offline)</td><td>1.48</td><td>0.67</td><td>11.5</td><td>0.247</td></tr>
-    <tr><td>flow only</td><td>4.86</td><td>2.32</td><td>46.4</td><td>0.135</td></tr>
-    <tr class="ours"><td>ours</td><td>0.88</td><td>0.59</td><td>5.6</td><td>0.127</td></tr>
+    <tr><td>per-frame</td><td>0.67</td><td>2.64</td><td>9.3</td><td>0.50</td><td>12.93</td><td>5.8</td></tr>
+    <tr><td>moving average</td><td>0.82</td><td>1.84</td><td>11.6</td><td>0.62</td><td>4.65</td><td>8.3</td></tr>
+    <tr><td>S-G smooth (offline)</td><td>0.67</td><td>1.48</td><td>11.5</td><td>0.48</td><td>1.80</td><td>7.8</td></tr>
+    <tr><td>flow only</td><td>2.32</td><td>4.86</td><td>46.4</td><td>3.09</td><td>4.73</td><td>40.8</td></tr>
+    <tr class="ours"><td>ours</td><td>0.59</td><td>0.88</td><td>5.6</td><td>0.45</td><td>0.51</td><td>3.5</td></tr>
   </tbody>
 </table>
 </div>
+<figure>
+  <img src="assets/bars_heldout.png" alt="Bar charts over 4 held-out clips: median player error, line error and share of frames under 2 m for the five versions; ours has the lowest median and line error and 100% of frames under 2 m.">
+  <figcaption>Average over the 4 held-out clips.</figcaption>
+</figure>
+<p>Held-out is SNGS-046, -079, -085 and -095. The held-out per-frame mean (12.93 m) comes mostly from one clip: on SNGS-095 a single frame near t = 28 s is tens of kilometers off (below). Full tables, including jitter and the share of frames under 2 m, are in <a href="https://github.com/xy1215/CS566-soccer-minimap/blob/main/results_compare/tables.md"><code>results_compare/tables.md</code></a>.</p>
+<figure>
+  <img src="assets/SNGS-095_over_time.png" alt="Player error and line error over time for the five versions on clip SNGS-095. Per-frame calibration spikes near 28 seconds.">
+  <figcaption>SNGS-095 (held-out) over time. Top: player error; the per-frame spike near 28 s dominates the scale. Bottom: line error; flow only drifts after about 11 s, and ours stays low throughout.</figcaption>
+</figure>
+
+<h3>Few versus many visible field lines</h3>
+<p>In our proposal we expected the biggest gains in frames with only a few visible lines. The data does not show that: the per-frame calibrator&rsquo;s worst failures are in frames with <em>more</em> lines. Ours is better in both groups.</p>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Test split</th><th>Player error, &le; 3 lines (m)</th><th>Player error, &gt; 3 lines (m)</th><th>Line error, &le; 3 lines (px)</th><th>Line error, &gt; 3 lines (px)</th></tr></thead>
+  <tbody>
+    <tr><td>per-frame</td><td>7.99</td><td>81.88</td><td>26.7</td><td>11.7</td></tr>
+    <tr class="ours"><td>ours</td><td>2.37</td><td>0.81</td><td>23.2</td><td>9.2</td></tr>
+  </tbody>
+</table>
+</div>
+<p>8,288 frames with at most 3 visible straight lines and 26,154 with more; frame-weighted means. The development and held-out clips show the same pattern.</p>
+
+<h3>End-to-end tracking (YOLO + ByteTrack)</h3>
+<p>To check the method with a real detector in the loop, we detected people with YOLO11m [7] (COCO weights, not fine-tuned) and linked them with ByteTrack [8], placed the bottom-middle of each tracked box on the pitch with each calibration, dropped boxes more than 5 m outside the touchlines, and scored HOTA [9] and IDF1 [10] with TrackEval. Tracks and ground truth are matched by pitch distance with similarity max(0, 1 &minus; d / 5 m). <strong>This is our own pitch-space variant, not the official SoccerNet GS-HOTA</strong>, so the numbers are not comparable with published GS-HOTA scores. &ldquo;Label fit&rdquo; places the tracks with a homography fitted to each frame&rsquo;s ground-truth players: a reference for what this detector and tracker reach with a near-perfect calibration.</p>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Placement</th><th>Dev HOTA</th><th>Dev IDF1</th><th>Held-out HOTA</th><th>Held-out IDF1</th></tr></thead>
+  <tbody>
+    <tr><td>per-frame</td><td>51.2</td><td>56.9</td><td>60.4</td><td>65.3</td></tr>
+    <tr><td>moving average</td><td>49.3</td><td>56.0</td><td>59.0</td><td>65.4</td></tr>
+    <tr><td>S-G smooth (offline)</td><td>49.6</td><td>54.9</td><td>58.8</td><td>64.1</td></tr>
+    <tr><td>flow only</td><td>34.7</td><td>39.2</td><td>41.1</td><td>48.5</td></tr>
+    <tr class="ours"><td>ours</td><td>54.9</td><td>59.0</td><td>64.1</td><td>67.1</td></tr>
+    <tr><td>label fit (reference)</td><td>64.7</td><td>61.6</td><td>69.5</td><td>67.5</td></tr>
+  </tbody>
+</table>
+</div>
+<p>We did not run tracking on the test split.</p>
+
+<h3>Running the calibrator less often</h3>
+<p>If only every N-th frame gets a calibrator estimate (every version gets the same frames; per-frame keeps the last estimate in between), ours with N = 5 is still better than per-frame with an estimate in <em>every</em> frame on the validation clips.</p>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Calibrator on every</th><th>Per-frame, median / mean (m)</th><th>Ours, median / mean (m)</th><th>Ours, line (px)</th><th>Ours, frames under 2 m</th></tr></thead>
+  <tbody>
+    <tr><td>1st frame (development)</td><td>0.67 / 2.64</td><td>0.59 / 0.88</td><td>5.6</td><td>93%</td></tr>
+    <tr><td>1st frame (held-out)</td><td>0.50 / 12.93</td><td>0.45 / 0.51</td><td>3.5</td><td>100%</td></tr>
+    <tr><td>5th frame (development)</td><td>0.84 / 3.51</td><td>0.75 / 1.34</td><td>12.5</td><td>80%</td></tr>
+    <tr><td>5th frame (held-out)</td><td>0.63 / 3.66</td><td>0.53 / 0.74</td><td>6.9</td><td>96%</td></tr>
+    <tr><td>10th frame (development)</td><td>1.09 / 4.61</td><td>1.06 / 1.88</td><td>19.7</td><td>70%</td></tr>
+    <tr><td>10th frame (held-out)</td><td>0.79 / 2.20</td><td>0.72 / 1.17</td><td>12.0</td><td>87%</td></tr>
+    <tr><td>25th frame (development)</td><td>2.02 / 8.89</td><td>1.64 / 3.74</td><td>35.9</td><td>58%</td></tr>
+    <tr><td>25th frame (held-out)</td><td>1.46 / 2.26</td><td>2.75 / 4.99</td><td>40.6</td><td>53%</td></tr>
+  </tbody>
+</table>
+</div>
+<p>At N = 25 ours falls behind on the held-out clips. A reset needs 5 disagreeing estimates in a row, which at N = 25 is 5 seconds, so a drifted track stays wrong for a long time; the reset rule would need to change for sparse calibration. This was not run on the test split.</p>
+
+<h3>Speed</h3>
+<p>Per-stage timing with <code>benchmark.py</code> on SNGS-095 (1080p, 196 timed frames), on a desktop and on an Apple M4 laptop. On the M4 the networks run on the Mac GPU (MPS).</p>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Stage (ms per frame)</th><th>Desktop (RTX 4070 SUPER, i7-14700KF)</th><th>Apple M4 (MPS)</th></tr></thead>
+  <tbody>
+    <tr><td>read image</td><td>12.4</td><td>10.8</td></tr>
+    <tr><td>optical flow (corners, LK, RANSAC)</td><td>41.9</td><td>27.4</td></tr>
+    <tr><td>calibrator networks</td><td>113.7</td><td>1232.5</td></tr>
+    <tr><td>calibrator geometric fit (CPU)</td><td>57.7</td><td>38.6</td></tr>
+    <tr><td>our correction step</td><td>0.2</td><td>0.2</td></tr>
+    <tr><td><b>per-frame calibration alone</b></td><td><b>5.4 fps</b></td><td><b>0.8 fps</b></td></tr>
+    <tr class="ours"><td>ours, calibrator on every frame</td><td>4.4 fps</td><td>0.8 fps</td></tr>
+  </tbody>
+</table>
+</div>
+<p>Our own steps are cheap: reading a frame, optical flow and correction together take 54.5 ms on the desktop and 38.4 ms on the M4 (about 26 fps, close to the clips&rsquo; 25 fps). The calibrator&rsquo;s networks are the bottleneck, especially on the M4, where they are about 11&times; slower than on the desktop GPU (we did not check whether some operations fell back to the CPU). From the stage times, running the calibrator only every 5th frame would cost about 89 ms per frame on the desktop (about 11 fps) and about 293 ms on the M4 (about 3.4 fps); these are estimates from the table, not timed directly.</p>
 
 <h3>Demo videos</h3>
 <div class="videos">
@@ -204,30 +281,7 @@
     <figcaption>SNGS-095 (held-out clip).</figcaption>
   </figure>
 </div>
-<p class="small-note">These are compressed web copies; the full-quality videos are in the repo&rsquo;s <a href="https://github.com/xy1215/CS566-soccer-minimap/tree/main/demo"><code>demo/</code></a> folder.</p>
-
-<h3>What the numbers mean</h3>
-<p><strong>Most of the gap comes from rare failures.</strong> The per-frame calibrator is usually good: its median player error (0.50 m) is close to ours (0.45 m). But occasionally it fails badly. On SNGS-095 a single frame near t = 28 s has a player error of tens of kilometers, which by itself pushes that clip&rsquo;s mean to 44.75 m and the held-out mean to 12.93 m. To check that our result doesn&rsquo;t depend on that one clip, here are the held-out numbers without SNGS-095 (3 clips):</p>
-<div class="table-wrap">
-<table>
-  <thead><tr><th>Version</th><th>Player error, mean (m)</th><th>Player error, median (m)</th><th>Line error (px)</th><th>Jitter (m/frame)</th></tr></thead>
-  <tbody>
-    <tr><td>per-frame</td><td>2.33</td><td>0.48</td><td>5.8</td><td>2.087</td></tr>
-    <tr><td>moving average</td><td>5.85</td><td>0.63</td><td>8.5</td><td>6.585</td></tr>
-    <tr><td>S-G smooth (offline)</td><td>2.12</td><td>0.46</td><td>7.2</td><td>1.266</td></tr>
-    <tr><td>flow only</td><td>4.95</td><td>3.23</td><td>44.9</td><td>0.137</td></tr>
-    <tr class="ours"><td>ours</td><td>0.50</td><td>0.42</td><td>3.3</td><td>0.117</td></tr>
-  </tbody>
-</table>
-</div>
-<p>Our method still has the lowest error and jitter. Averaging does not fix failures: the moving average carries a bad frame into the next few frames, which is probably why it is worse than per-frame here (mostly on SNGS-046).</p>
-<figure>
-  <img src="assets/SNGS-095_over_time.png" alt="Player error and line error over time for the five versions on clip SNGS-095. Per-frame calibration spikes near 28 seconds.">
-  <figcaption>SNGS-095 over time. Top: player error (the per-frame spike near 28 s dominates the scale). Bottom: line error; the offline smoothing and moving average are pulled off by the same failure, flow only drifts after about 11 s, and ours stays low throughout.</figcaption>
-</figure>
-<p><strong>Ours is steadier than offline smoothing,</strong> even though the smoothing filter gets to see future frames (held-out jitter 0.12 vs 1.00 m/frame).</p>
-<p><strong>Flow alone drifts.</strong> Without correction, flow-only has low jitter but its error grows within seconds (median 3.09 m on held-out clips). The correction step is what keeps it on the field.</p>
-<p><strong>Few vs. many visible lines.</strong> In our proposal we expected the biggest gains in frames where only a few field lines are visible. That turned out to be only partly true. Our method lowered line error in both cases by a similar amount (held-out, frames with &le; 3 visible lines: 6.4 &rarr; 4.2 px; frames with more: 5.2 &rarr; 3.1 px).</p>
+<p class="small-note">These are compressed web copies; the full-quality videos are in the repo&rsquo;s <a href="https://github.com/xy1215/CS566-soccer-minimap/tree/main/demo"><code>demo/</code></a> folder. The minimaps colour teams from the ground-truth team labels.</p>
 
 <h2>Mid-term: how far does tracking alone get?</h2>
 <p>Before the calibrator was running, we tested optical-flow tracking on its own, starting from a homography fitted to the ground truth and never correcting it. It drifted on every clip and passed 2 m of mean player error within 2.6&ndash;15.2 s. Much of the drift came in short bursts rather than a steady creep. This is what convinced us that correction and reset were the core of the method rather than an add-on. Details are in the <a href="reports/CS566_Midterm_Report.pdf">mid-term report</a>.</p>
@@ -244,32 +298,33 @@
 <ul>
   <li><strong>The per-frame calibrator took longer than planned.</strong> We had planned to have it by mid-October; at the mid-term it was not running yet, so our first results were the flow-only drift test.</li>
   <li><strong>Drift came in bursts.</strong> Tracking alone could lose several meters in a couple of seconds and never recover, which shaped the reset rule.</li>
-  <li><strong>Label problems.</strong> On SNGS-091 (development), the ground-truth player positions are shifted by about 5.5 m for frames 20&ndash;170 while our homography still matched the annotated lines within 2&ndash;3 px. On SNGS-035 (held-out), from about frame 377 the clip has no player positions and the annotated line points no longer sit on the visible lines. We kept SNGS-091 in the table (the shift inflates every version equally) and left SNGS-035 out of the held-out averages; its numbers are still in the repo. This is also why we report line error next to player error.</li>
-  <li><strong>The reset rule changed after looking at a development clip</strong> (SNGS-032). Because of that, the held-out clips are the fair comparison.</li>
+  <li><strong>Label problems.</strong> On SNGS-091 (development), the ground-truth player positions are shifted by about 5.5 m for frames 20&ndash;170 while our homography still matched the annotated lines within 2&ndash;3 px; it stays in, since the shift inflates every version and line error is not affected. On SNGS-035 (held-out), from about frame 377 the clip has no player positions and the annotated line points no longer sit on the visible lines. This led to the exclusion rule above, which also removed SNGS-125 and SNGS-194 from the test split (we did not inspect those further). It is also why we report line error next to player error.</li>
+  <li><strong>The reset rule changed after looking at a development clip</strong> (SNGS-032). Because of that, the held-out and test clips are the fair comparison.</li>
+  <li><strong>The calibrator is slow on a laptop.</strong> On the M4 the calibrator&rsquo;s networks take about 1.2 s per frame, so the full pipeline runs at under 1 fps there.</li>
 </ul>
 
 <h2>How the plan changed</h2>
 <ul>
   <li>We used <strong>PnLCalib</strong> as the per-frame calibrator.</li>
-  <li>We added a <strong>development / held-out split</strong> so the tuned rules are tested on unseen clips.</li>
-  <li>We scored <strong>9 validation clips</strong> instead of running the test split.</li>
-  <li>We did <strong>not</strong> put a detector and tracker (YOLO + ByteTrack) in the loop, so there are no HOTA/IDF1 numbers; ground-truth boxes are used for masking and scoring.</li>
-  <li>Runtime was measured on a desktop GPU, not on a laptop, and we did not time the full method on its own. With the calibrator at 3.6&ndash;5.5 fps, the full pipeline is not real time yet.</li>
+  <li>We added a <strong>development / held-out / test</strong> protocol, so the hand-tuned rules are tested on clips we had not seen, including the full labelled test split.</li>
+  <li>The tracking evaluation uses <strong>our own pitch-space HOTA and IDF1</strong>, not GS-HOTA, and was run on the validation clips only.</li>
+  <li>We added an experiment we had not planned: <strong>running the calibrator only every N-th frame</strong>.</li>
+  <li>The minimap demo colours teams from the ground-truth labels instead of colour clustering.</li>
+  <li>The full pipeline is <strong>not real time</strong>: 4.4 fps on a desktop GPU and 0.8 fps on an M4 laptop with the calibrator on every frame.</li>
 </ul>
 
-<h2>Limitations and next steps</h2>
+<h2>Limitations</h2>
 <ul>
-  <li>Only 9 clips are scored, all from the validation split.</li>
-  <li>The parameters were picked by hand; we have not tested how sensitive the results are to them.</li>
-  <li>Ground-truth boxes are used in the loop. Running with a real detector would show how much the flow step depends on clean player masks.</li>
+  <li>Player boxes come from the ground truth, both for masking the optical flow and for the five-way comparison; only the tracking experiment uses a detector.</li>
+  <li>The parameters were picked by hand.</li>
+  <li>The tracking metric is our own pitch-space version of HOTA, not GS-HOTA.</li>
   <li>The pitch is assumed to be 105 &times; 68 m, and a homography cannot model lens distortion.</li>
 </ul>
 
 <h2>Code</h2>
-<p>All code is on <a href="https://github.com/xy1215/CS566-soccer-minimap">GitHub</a> (<a href="https://github.com/xy1215/CS566-soccer-minimap/archive/refs/heads/main.zip">download as .zip</a>). PnLCalib and its weights are not included; the setup steps below download them.</p>
-<pre><code># install (use .venv/bin/python on macOS/Linux, .venv\Scripts\python on Windows)
-python -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt   # plus a PyTorch build for your machine
+<p>All code is on <a href="https://github.com/xy1215/CS566-soccer-minimap">GitHub</a> (<a href="https://github.com/xy1215/CS566-soccer-minimap/archive/refs/heads/main.zip">download as .zip</a>). PnLCalib and its weights are not included; the setup steps below download them. The <a href="https://github.com/xy1215/CS566-soccer-minimap#readme">README</a> has the full instructions, including the CUDA setup and the Mac timing steps.</p>
+<pre><code># install (macOS/Linux; on Windows use .venv\Scripts\python and the CUDA PyTorch build in requirements.txt)
+python3 -m venv .venv &amp;&amp; source .venv/bin/activate &amp;&amp; pip install -r requirements.txt
 
 # PnLCalib code and single-view weights (GPL-3.0, not included)
 git clone https://github.com/mguti97/PnLCalib.git third_party/PnLCalib
@@ -277,19 +332,24 @@ mkdir -p third_party/weights
 curl -L -o third_party/weights/SV_kp    https://github.com/mguti97/PnLCalib/releases/download/v1.0.0/SV_kp
 curl -L -o third_party/weights/SV_lines https://github.com/mguti97/PnLCalib/releases/download/v1.0.0/SV_lines
 
-# SoccerNet-GSR validation split into data/SoccerNetGS/valid/, then:
-python run_calibrator.py --seq-dir data/SoccerNetGS/valid/SNGS-095 --out calib/SNGS-095.npz
-python compare.py --clips SNGS-046 SNGS-079 SNGS-085 SNGS-095 SNGS-035 --out results_compare/heldout
-python make_tables.py --sets dev heldout --exclude SNGS-035
-python make_minimap.py --clip SNGS-095 --homographies results_compare/heldout --out demo/SNGS-095_minimap.mp4</code></pre>
+# run
+python prepare_split.py --split test        # downloads each labelled clip, runs the calibrator, caches optical flow
+python compare.py --clips $(ls data/SoccerNetGS/test) --data data/SoccerNetGS/test --out results_compare/test
+python make_tables.py --sets dev heldout test --exclude SNGS-035 SNGS-125 SNGS-194
+python make_minimap.py --clip SNGS-095 --homographies results_compare/heldout --out demo/SNGS-095_minimap.mp4
+python detect_track.py --clips SNGS-046 SNGS-079 SNGS-085 SNGS-095
+python eval_tracking.py --set heldout --clips SNGS-046 SNGS-079 SNGS-085 SNGS-095</code></pre>
 <div class="table-wrap">
 <table>
   <thead><tr><th>File</th><th style="text-align:left">Purpose</th></tr></thead>
   <tbody>
+    <tr><td><code>prepare_split.py</code></td><td class="desc">Download clips from Hugging Face one at a time, run the calibrator and the flow cache</td></tr>
     <tr><td><code>run_calibrator.py</code></td><td class="desc">Run PnLCalib on a clip and cache per-frame homographies</td></tr>
-    <tr><td><code>compare.py</code></td><td class="desc">Build the five versions and score them</td></tr>
+    <tr><td><code>compare.py</code></td><td class="desc">Build the five versions and score them (<code>--calib-every N</code> for sparse calibration)</td></tr>
     <tr><td><code>make_tables.py</code></td><td class="desc">Average over clips, write tables and bar charts</td></tr>
     <tr><td><code>make_minimap.py</code></td><td class="desc">Side-by-side minimap demo video</td></tr>
+    <tr><td><code>detect_track.py</code>, <code>eval_tracking.py</code></td><td class="desc">YOLO + ByteTrack and pitch-space HOTA / IDF1</td></tr>
+    <tr><td><code>benchmark.py</code></td><td class="desc">Per-stage timing (CUDA, Apple MPS or CPU)</td></tr>
     <tr><td><code>flow_drift.py</code>, <code>summarize.py</code></td><td class="desc">Mid-term drift test (flow only)</td></tr>
   </tbody>
 </table>
@@ -303,6 +363,10 @@ python make_minimap.py --clip SNGS-095 --homographies results_compare/heldout --
   <li>P. J. Claasen and J. P. de Villiers, &ldquo;Video-based Sequential Bayesian Homography Estimation for Soccer Field Registration,&rdquo; Expert Systems with Applications, vol. 252, 2024.</li>
   <li>F. Magera, T. Hoyoux, O. Barnich, and M. Van Droogenbroeck, &ldquo;BroadTrack: Broadcast Camera Tracking for Soccer,&rdquo; WACV, 2025.</li>
   <li>V. Golovkin et al., &ldquo;From Broadcast to Minimap: Achieving State-of-the-Art SoccerNet Game State Reconstruction,&rdquo; CVPR Workshops, 2025.</li>
+  <li>Ultralytics YOLO11. <a href="https://github.com/ultralytics/ultralytics">github.com/ultralytics/ultralytics</a>.</li>
+  <li>Y. Zhang et al., &ldquo;ByteTrack: Multi-Object Tracking by Associating Every Detection Box,&rdquo; ECCV, 2022.</li>
+  <li>J. Luiten et al., &ldquo;HOTA: A Higher Order Metric for Evaluating Multi-Object Tracking,&rdquo; IJCV, 2021. TrackEval: <a href="https://github.com/JonathonLuiten/TrackEval">github.com/JonathonLuiten/TrackEval</a>.</li>
+  <li>E. Ristani et al., &ldquo;Performance Measures and a Data Set for Multi-Target, Multi-Camera Tracking,&rdquo; ECCV Workshops, 2016.</li>
   <li>B. D. Lucas and T. Kanade, &ldquo;An Iterative Image Registration Technique with an Application to Stereo Vision,&rdquo; IJCAI, 1981.</li>
   <li>M. A. Fischler and R. C. Bolles, &ldquo;Random Sample Consensus: A Paradigm for Model Fitting with Applications to Image Analysis and Automated Cartography,&rdquo; Comm. ACM, 1981.</li>
 </ol>

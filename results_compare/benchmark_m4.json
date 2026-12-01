@@ -1,0 +1,12 @@
+{
+  "machine": "macOS-27.0.1-arm64-arm-64bit-Mach-O | arm | device mps",
+  "clip": "SNGS-095",
+  "frames": 196,
+  "ms_per_frame": {
+    "read": 10.758062928846124,
+    "flow": 27.444813969516556,
+    "networks": 1232.4564968260588,
+    "calib_fit": 38.617420693763236,
+    "correction": 0.15858738326493707
+  }
+}
